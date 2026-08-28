@@ -223,6 +223,12 @@ static jint nativeGetExposureTimeAbsolute(JNIEnv *env, jobject thiz,
     RETURN(result, jint);
 }
 
+static jint nativeGetExposureTimeAbsoluteResolution(JNIEnv *env, jobject thiz,
+                                                     ID_TYPE id_camera) {
+    UVCControl *control = reinterpret_cast<UVCControl *>(id_camera);
+    return LIKELY(control) ? control->getExposureTimeAbsoluteResolution() : 0;
+}
+
 //======================================================================
 // Java method correspond to this function should not be a static method
 static jintArray nativeObtainExposureTimeRelativeLimit(JNIEnv *env, jobject thiz,
@@ -796,6 +802,31 @@ static jint nativeGetFocusAuto(JNIEnv *env, jobject thiz,
     UVCControl *control = reinterpret_cast<UVCControl *>(id_camera);
     if (LIKELY(control)) {
         result = control->getFocusAuto();
+    }
+    RETURN(result, jint);
+}
+
+static jintArray nativeGetRegionOfInterest(JNIEnv *env, jobject thiz,
+                                            ID_TYPE id_camera, jint request) {
+    jintArray result = NULL;
+    UVCControl *control = reinterpret_cast<UVCControl *>(id_camera);
+    if (LIKELY(control)) {
+        int top, left, bottom, right, autoControls;
+        int status = control->getRegionOfInterest(request, top, left, bottom, right, autoControls);
+        if (!status) {
+            result = getJintArray(env, (int[]) {top, left, bottom, right, autoControls}, 5);
+        }
+    }
+    RETURN(result, jintArray);
+}
+
+static jint nativeSetRegionOfInterest(JNIEnv *env, jobject thiz, ID_TYPE id_camera,
+                                      jint top, jint left, jint bottom, jint right,
+                                      jint autoControls) {
+    jint result = JNI_ERR;
+    UVCControl *control = reinterpret_cast<UVCControl *>(id_camera);
+    if (LIKELY(control)) {
+        result = control->setRegionOfInterest(top, left, bottom, right, autoControls);
     }
     RETURN(result, jint);
 }
@@ -1660,6 +1691,7 @@ static JNINativeMethod methods[] = {
         {"nativeObtainExposureTimeAbsoluteLimit",   "(J)[I", (void *) nativeObtainExposureTimeAbsoluteLimit},
         {"nativeSetExposureTimeAbsolute",           "(JI)I", (void *) nativeSetExposureTimeAbsolute},
         {"nativeGetExposureTimeAbsolute",           "(J)I",  (void *) nativeGetExposureTimeAbsolute},
+        {"nativeGetExposureTimeAbsoluteResolution", "(J)I",  (void *) nativeGetExposureTimeAbsoluteResolution},
 
         {"nativeObtainExposureTimeRelativeLimit",   "(J)[I", (void *) nativeObtainExposureTimeRelativeLimit},
         {"nativeSetExposureTimeRelative",           "(JI)I", (void *) nativeSetExposureTimeRelative},
@@ -1720,6 +1752,8 @@ static JNINativeMethod methods[] = {
         {"nativeObtainFocusAutoLimit",              "(J)[I", (void *) nativeObtainFocusAutoLimit},
         {"nativeSetFocusAuto",                      "(JZ)I", (void *) nativeSetFocusAuto},
         {"nativeGetFocusAuto",                      "(J)I",  (void *) nativeGetFocusAuto},
+        {"nativeGetRegionOfInterest",               "(JI)[I", (void *) nativeGetRegionOfInterest},
+        {"nativeSetRegionOfInterest",               "(JIIIII)I", (void *) nativeSetRegionOfInterest},
 
         {"nativeObtainPrivacyLimit",                "(J)[I", (void *) nativeObtainPrivacyLimit},
         {"nativeSetPrivacy",                        "(JZ)I", (void *) nativeSetPrivacy},

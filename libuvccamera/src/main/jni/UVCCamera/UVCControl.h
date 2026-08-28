@@ -30,6 +30,7 @@
 #define CT_PRIVACY_CONTROL        0x040000    // D18: Privacy
 #define CT_FOCUS_SIMPLE_CONTROL    0x080000    // D19: Focus, Simple
 #define CT_WINDOW_CONTROL            0x100000    // D20: Window
+#define CT_REGION_OF_INTEREST_CONTROL 0x200000   // D21: Region of Interest
 
 #define PU_BRIGHTNESS_CONTROL        0x000001    // D0: Brightness
 #define PU_CONTRAST_CONTROL            0x000002    // D1: Contrast
@@ -223,6 +224,8 @@ public:
 
     int getExposureTimeAbsolute();
 
+    int getExposureTimeAbsoluteResolution();
+
     int obtainExposureTimeRelativeLimit(int &min, int &max, int &def);
 
     int setExposureTimeRelative(int ae_rel);
@@ -234,6 +237,11 @@ public:
     int setFocusAuto(bool autoFocus);
 
     bool getFocusAuto();
+
+    int getRegionOfInterest(int request, int &top, int &left, int &bottom, int &right,
+                            int &autoControls);
+
+    int setRegionOfInterest(int top, int left, int bottom, int right, int autoControls);
 
     int obtainFocusAbsoluteLimit(int &min, int &max, int &def);
 

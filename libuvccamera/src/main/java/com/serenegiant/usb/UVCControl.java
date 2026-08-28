@@ -26,6 +26,11 @@ public class UVCControl {
     public static final int CT_PRIVACY_CONTROL = 0x00040000;    // D18: Privacy
     public static final int CT_FOCUS_SIMPLE_CONTROL = 0x00080000;    // D19: Focus, Simple
     public static final int CT_WINDOW_CONTROL = 0x00100000;    // D20: Window
+    public static final int CT_REGION_OF_INTEREST_CONTROL = 0x00200000; // D21: Region of Interest
+
+    public static final int ROI_AUTO_FOCUS = 1 << 3;
+    private static final int UVC_GET_CUR = 0x81;
+    private static final int UVC_GET_MAX = 0x83;
 
     public static final int PU_BRIGHTNESS_CONTROL = 0x80000001;    // D0: Brightness
     public static final int PU_CONTRAST_CONTROL = 0x80000002;    // D1: Contrast
@@ -371,6 +376,10 @@ public class UVCControl {
      */
     public synchronized int getExposureTimeAbsolute() {
         return nativeGetExposureTimeAbsolute(mNativePtr);
+    }
+
+    public synchronized int getExposureTimeAbsoluteResolution() {
+        return nativeGetExposureTimeAbsoluteResolution(mNativePtr);
     }
 
     public synchronized void resetExposureTimeAbsolute() {
@@ -917,6 +926,27 @@ public class UVCControl {
 
     public synchronized void resetFocusAuto() {
         nativeSetFocusAuto(mNativePtr, mFocusAutoDef > 0);
+    }
+
+    public synchronized boolean isRegionOfInterestEnable() {
+        return checkSupportFlag(CT_REGION_OF_INTEREST_CONTROL);
+    }
+
+    /** Returns top, left, bottom, right and enabled automatic-control bits. */
+    public synchronized int[] getRegionOfInterest() {
+        return nativeGetRegionOfInterest(mNativePtr, UVC_GET_CUR);
+    }
+
+    /** Returns the device coordinate bounds for Region of Interest. */
+    public synchronized int[] getRegionOfInterestMaximum() {
+        return nativeGetRegionOfInterest(mNativePtr, UVC_GET_MAX);
+    }
+
+    /** Sets a focus ROI using device-native coordinates. */
+    public synchronized boolean setFocusRegion(final int top, final int left,
+                                                final int bottom, final int right) {
+        return nativeSetRegionOfInterest(mNativePtr, top, left, bottom, right,
+                ROI_AUTO_FOCUS) == 0;
     }
 
     //================================================================================
@@ -1901,6 +1931,8 @@ public class UVCControl {
 
     private native int nativeGetExposureTimeAbsolute(final long id_camera);
 
+    private native int nativeGetExposureTimeAbsoluteResolution(final long id_camera);
+
     private native int[] nativeObtainExposureTimeRelativeLimit(final long id_camera);
 
     private native int nativeSetExposureTimeRelative(final long id_camera, final int exposure_rel);
@@ -1984,6 +2016,12 @@ public class UVCControl {
     private native int nativeSetFocusAuto(final long id_camera, final boolean autofocus);
 
     private native int nativeGetFocusAuto(final long id_camera);
+
+    private native int[] nativeGetRegionOfInterest(final long id_camera, final int request);
+
+    private native int nativeSetRegionOfInterest(final long id_camera, final int top,
+                                                  final int left, final int bottom,
+                                                  final int right, final int autoControls);
 
     private native int[] nativeObtainPrivacyLimit(final long id_camera);
 

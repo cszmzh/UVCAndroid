@@ -780,6 +780,16 @@ int UVCControl::getExposureTimeAbsolute() {
     RETURN(r, int);
 }
 
+int UVCControl::getExposureTimeAbsoluteResolution() {
+    ENTER();
+    if (mCTControls & CT_EXPOSURE_TIME_ABSOLUTE_CONTROL) {
+        uint32_t value;
+        int ret = uvc_get_exposure_abs(mDeviceHandle, &value, UVC_GET_RES);
+        if (LIKELY(!ret)) return static_cast<int>(value);
+    }
+    RETURN(0, int);
+}
+
 //======================================================================
 // Obtain limit of Exposure Time (Relative)
 int UVCControl::obtainExposureTimeRelativeLimit(int &min, int &max, int &def) {
@@ -1475,28 +1485,43 @@ int UVCControl::getDigitalWindow(int &top, int &reft, int &bottom, int &right) {
 */
 
 //======================================================================
-/*
-// DigitalRoi
-int UVCControl::updateDigitalRoiLimit(...not defined...) {
-	ENTER();
-	// FIXME not implemented yet
-	RETURN(UVC_ERROR_ACCESS, int);
+// UVC 1.5 Digital Region of Interest (10-byte Camera Terminal control).
+int UVCControl::getRegionOfInterest(int request, int &top, int &left, int &bottom, int &right,
+                                    int &autoControls) {
+    ENTER();
+    int ret = UVC_ERROR_ACCESS;
+    pthread_mutex_lock(&mRequestMutex);
+    if (mCTControls & CT_REGION_OF_INTEREST_CONTROL) {
+        uint16_t nativeTop, nativeLeft, nativeBottom, nativeRight, nativeAutoControls;
+        ret = uvc_get_digital_roi(mDeviceHandle, &nativeTop, &nativeLeft, &nativeBottom,
+                                  &nativeRight, &nativeAutoControls,
+                                  static_cast<uvc_req_code>(request));
+        if (LIKELY(!ret)) {
+            top = nativeTop;
+            left = nativeLeft;
+            bottom = nativeBottom;
+            right = nativeRight;
+            autoControls = nativeAutoControls;
+        }
+    }
+    pthread_mutex_unlock(&mRequestMutex);
+    RETURN(ret, int);
 }
 
-// DigitalRoiを設定
-int UVCControl::setDigitalRoi(int top, int reft, int bottom, int right) {
-	ENTER();
-	// FIXME not implemented yet
-	RETURN(UVC_ERROR_ACCESS, int);
+int UVCControl::setRegionOfInterest(int top, int left, int bottom, int right,
+                                    int autoControls) {
+    ENTER();
+    int ret = UVC_ERROR_ACCESS;
+    pthread_mutex_lock(&mRequestMutex);
+    if (mCTControls & CT_REGION_OF_INTEREST_CONTROL) {
+        ret = uvc_set_digital_roi(mDeviceHandle, static_cast<uint16_t>(top),
+                                  static_cast<uint16_t>(left), static_cast<uint16_t>(bottom),
+                                  static_cast<uint16_t>(right),
+                                  static_cast<uint16_t>(autoControls));
+    }
+    pthread_mutex_unlock(&mRequestMutex);
+    RETURN(ret, int);
 }
-
-// DigitalRoiの現在値を取得
-int UVCControl::getDigitalRoi(int &top, int &reft, int &bottom, int &right) {
-	ENTER();
-	// FIXME not implemented yet
-	RETURN(UVC_ERROR_ACCESS, int);
-}
-*/
 
 
 //======================================================================
