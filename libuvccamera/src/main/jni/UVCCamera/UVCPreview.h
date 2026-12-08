@@ -66,6 +66,10 @@ private:
     int requestWidth, requestHeight, requestFormatType;
     int requestFps;
 
+    inline const char *requestFormatName() const {
+        return requestFormatType == UVC_VS_FRAME_MJPEG ? "MJPEG" : "YUYV";
+    }
+
     // actual format
     int frameWidth, frameHeight;
     int frameFormatType;

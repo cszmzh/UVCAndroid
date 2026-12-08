@@ -13,7 +13,16 @@
 #define PIXEL_BGR            3
 #define PIXEL_RGBX            4
 
-int uvc_mjpeg2rgbx_tj(uvc_frame_t *in, uvc_frame_t *out);
+/** Why an MJPEG frame could not be decoded, for stream diagnostics. */
+typedef struct mjpeg_failure {
+    const char *stage;  // "init", "header", "size" or "decode"
+    int jpegWidth;      // from the JPEG header, 0 when unreadable
+    int jpegHeight;
+    char detail[128];
+} mjpeg_failure_t;
+
+/** @param failure optional; filled when the frame cannot be decoded */
+int uvc_mjpeg2rgbx_tj(uvc_frame_t *in, uvc_frame_t *out, mjpeg_failure_t *failure);
 
 int uvc_mjpeg2rgbx_new(uvc_frame_t *in, uvc_frame_t *out);
 

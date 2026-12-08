@@ -1,3 +1,5 @@
+#include <stdio.h>
+
 #include "ConvertHelper.h"
 
 #define THROW(action, message) { \
@@ -25,29 +27,42 @@ const char *colorspaceName[TJ_NUMCS] = {
         "RGB", "YCbCr", "GRAY", "CMYK", "YCCK"
 };
 
-int convert_mjpeg_to_rgbx_tj(void *in, int inSize, void *out, int width, int height) {
+static void note_failure(mjpeg_failure_t *failure, const char *stage, tjhandle tjInstance,
+                         int jpegWidth, int jpegHeight) {
+    if (!failure) return;
+    failure->stage = stage;
+    failure->jpegWidth = jpegWidth;
+    failure->jpegHeight = jpegHeight;
+    snprintf(failure->detail, sizeof(failure->detail), "%s", tjGetErrorStr2(tjInstance));
+}
+
+int convert_mjpeg_to_rgbx_tj(void *in, int inSize, void *out, int width, int height,
+                             mjpeg_failure_t *failure) {
     int retval = UVC_SUCCESS;
     int flags = 0;
     int pixelFormat = TJPF_RGBX;
     tjhandle tjInstance = NULL;
     int inSubsamp, inColorspace;
-    int _width, _height;
+    int _width = 0, _height = 0;
     const unsigned char *jpegBuf = (const unsigned char *) (in);
     unsigned char *dstBuf = (unsigned char *) (out);
 
     if ((tjInstance = tjInitDecompress()) == NULL) {
+        note_failure(failure, "init", NULL, 0, 0);
         THROW_TJ("initializing decompressor");
     }
 
     if (tjDecompressHeader3(tjInstance, jpegBuf, inSize, &_width, &_height,
                             &inSubsamp, &inColorspace) < 0) {
         DEBUG_TJ("reading JPEG header failed");
+        note_failure(failure, "header", tjInstance, 0, 0);
         retval = UVC_ERROR_INVALID_PARAM;
         goto fail;
     }
 
     if (_width != width || _height != height) {
         DEBUG_TJ("reading JPEG header error size");
+        note_failure(failure, "size", tjInstance, _width, _height);
         retval = UVC_ERROR_INVALID_PARAM;
         goto fail;
     }
@@ -63,6 +78,7 @@ int convert_mjpeg_to_rgbx_tj(void *in, int inSize, void *out, int width, int hei
     if (tjDecompress2(tjInstance, jpegBuf, inSize, dstBuf, width, 0,
                       height, pixelFormat, flags) < 0) {
         DEBUG_TJ("decompressing JPEG image");
+        note_failure(failure, "decode", tjInstance, _width, _height);
         retval = UVC_ERROR_INVALID_PARAM;
         goto fail;
     }
@@ -82,7 +98,7 @@ int convert_mjpeg_to_rgbx_tj(void *in, int inSize, void *out, int width, int hei
  * @param in MJPEG frame
  * @param out RGBX frame
  */
-int uvc_mjpeg2rgbx_tj(uvc_frame_t *in, uvc_frame_t *out) {
+int uvc_mjpeg2rgbx_tj(uvc_frame_t *in, uvc_frame_t *out, mjpeg_failure_t *failure) {
     if (in->frame_format != UVC_FRAME_FORMAT_MJPEG)
         return UVC_ERROR_INVALID_PARAM;
 
@@ -100,7 +116,8 @@ int uvc_mjpeg2rgbx_tj(uvc_frame_t *in, uvc_frame_t *out) {
     out->capture_time_finished = in->capture_time_finished;
     out->source = in->source;
 
-    return convert_mjpeg_to_rgbx_tj(in->data, in->data_bytes, out->data, out->width, out->height);
+    return convert_mjpeg_to_rgbx_tj(in->data, in->data_bytes, out->data, out->width, out->height,
+                                    failure);
 }
 
 /** @brief Convert an MJPEG frame to RGBX

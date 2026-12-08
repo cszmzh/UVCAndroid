@@ -530,8 +530,8 @@ int UVCPreview::prepare_preview(uvc_stream_ctrl_t *ctrl) {
             frameWidth = frame_desc->wWidth;
             frameHeight = frame_desc->wHeight;
             frameFormatType = frame_desc->bDescriptorSubtype;
-            LOGI("frameSize=(%d,%d)@%s", frameWidth, frameHeight,
-                 (requestFormatType == UVC_VS_FRAME_MJPEG ? "MJPEG" : "YUYV"));
+            LOGI("frameSize=(%d,%d)@%s, requested %dx%d@%d", frameWidth, frameHeight,
+                 requestFormatName(), requestWidth, requestHeight, requestFps);
             pthread_mutex_lock(&preview_mutex);
             if (LIKELY(mPreviewWindow)) {
                 ANativeWindow_setBuffersGeometry(mPreviewWindow,
@@ -546,7 +546,8 @@ int UVCPreview::prepare_preview(uvc_stream_ctrl_t *ctrl) {
         frameBytes = frameWidth * frameHeight * (frameFormatType == UVC_VS_FRAME_MJPEG ? 4 : 2);
         previewBytes = frameWidth * frameHeight * PREVIEW_PIXEL_BYTES;
     } else {
-        LOGE("could not negotiate with camera:err=%d", result);
+        LOGE("could not negotiate with camera:err=%d (%s) for %s %dx%d@%d", result,
+             uvc_strerror(result), requestFormatName(), requestWidth, requestHeight, requestFps);
     }
     RETURN(result, int);
 }
@@ -570,24 +571,39 @@ void UVCPreview::do_preview(uvc_stream_ctrl_t *ctrl) {
 #if LOCAL_DEBUG
         LOGI("Streaming...");
 #endif
+        // Counted per stream and logged once, so a camera whose frames never
+        // decode leaves one line in logcat instead of none or one per frame.
+        int receivedFrames = 0, drawnFrames = 0, failedFrames = 0;
         if (frameFormatType == UVC_VS_FRAME_MJPEG) {
             // MJPEG mode
+            mjpeg_failure_t failure;
             for (; LIKELY(isRunning());) {
                 frame_mjpeg = waitPreviewFrame();
                 if (LIKELY(frame_mjpeg)) {
+                    if (UNLIKELY(receivedFrames++ == 0)) {
+                        LOGI("first MJPEG frame: %dx%d, %zu bytes", frame_mjpeg->width,
+                             frame_mjpeg->height, frame_mjpeg->data_bytes);
+                    }
 //                    frame = get_frame(frame_mjpeg->width * frame_mjpeg->height * 2);
                     frame = get_frame(
                             frame_mjpeg->width * frame_mjpeg->height * PREVIEW_PIXEL_BYTES);
 //                    c_start = clock();
-                    result = uvc_mjpeg2rgbx_tj(frame_mjpeg, frame);   // MJPEG => yuyv
+                    result = uvc_mjpeg2rgbx_tj(frame_mjpeg, frame, &failure);   // MJPEG => yuyv
 //                    c_end = clock();
 //                    LOGI("uvc_mjpeg2yuyv time: %f", (double) (c_end - c_start) / CLOCKS_PER_SEC);
                     if (LIKELY(!result)) {
+                        drawnFrames++;
                         draw_preview_one(frame, &mPreviewWindow);
                         if (!addCaptureFrame(frame)) {
                             recycle_frame(frame);
                         }
                     } else {
+                        if (failedFrames++ == 0) {
+                            LOGW("MJPEG decode failed at %s: frame %dx%d, %zu bytes, JPEG %dx%d: %s",
+                                 failure.stage, frame_mjpeg->width, frame_mjpeg->height,
+                                 frame_mjpeg->data_bytes, failure.jpegWidth, failure.jpegHeight,
+                                 failure.detail);
+                        }
                         recycle_frame(frame);
                     }
                     recycle_frame(frame_mjpeg);
@@ -598,6 +614,10 @@ void UVCPreview::do_preview(uvc_stream_ctrl_t *ctrl) {
             for (; LIKELY(isRunning());) {
                 frame_yuv = waitPreviewFrame();
                 if (LIKELY(frame_yuv)) {
+                    if (UNLIKELY(receivedFrames++ == 0)) {
+                        LOGI("first YUYV frame: %dx%d, %zu bytes", frame_yuv->width,
+                             frame_yuv->height, frame_yuv->data_bytes);
+                    }
                     frame = get_frame(frame_yuv->width * frame_yuv->height * PREVIEW_PIXEL_BYTES);
 //                    c_start = clock();
                     result = uvc_yuyv2rgbx(frame_yuv, frame);   // YUYV => RGBX
@@ -605,17 +625,24 @@ void UVCPreview::do_preview(uvc_stream_ctrl_t *ctrl) {
 //                    LOGI("uvc_yuyv2rgbx time: %f", (double) (c_end - c_start) / CLOCKS_PER_SEC);
 
                     if (LIKELY(!result)) {
+                        drawnFrames++;
                         draw_preview_one(frame, &mPreviewWindow);
                         if (!addCaptureFrame(frame)) {
                             recycle_frame(frame);
                         }
                     } else {
+                        if (failedFrames++ == 0) {
+                            LOGW("YUYV convert failed (%d): frame %dx%d, %zu bytes", result,
+                                 frame_yuv->width, frame_yuv->height, frame_yuv->data_bytes);
+                        }
                         recycle_frame(frame);
                     }
                     recycle_frame(frame_yuv);
                 }
             }
         }
+        LOGI("stream stopped: %d frames received, %d drawn, %d failed to convert",
+             receivedFrames, drawnFrames, failedFrames);
         pthread_cond_signal(&capture_sync);
 #if LOCAL_DEBUG
         LOGI("preview_thread_func:wait for all callbacks complete");
@@ -625,7 +652,8 @@ void UVCPreview::do_preview(uvc_stream_ctrl_t *ctrl) {
         LOGI("Streaming finished");
 #endif
     } else {
-        LOGE("failed start_streaming (%d)", result);
+        LOGE("failed start_streaming (%d: %s) for %s %dx%d@%d", result, uvc_strerror(
+                (uvc_error_t) result), requestFormatName(), frameWidth, frameHeight, requestFps);
     }
 
     EXIT();
